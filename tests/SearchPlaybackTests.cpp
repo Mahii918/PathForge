@@ -109,6 +109,43 @@ void testClearReloadAndInstant()
             "A result without history still displays its final path");
 }
 
+void testComparisonPlayback()
+{
+    const Grid grid;
+    const Dijkstra dijkstra;
+    const AStar aStar;
+    SearchPlayback left;
+    SearchPlayback right;
+    left.load(dijkstra.search(grid, {true}), grid);
+    right.load(aStar.search(grid, {true}), grid);
+    for (int event = 0; event < 3; ++event) {
+        left.step();
+        right.step();
+    }
+    require(left.visitedCells() == 1 && right.visitedCells() == 1,
+            "Both traces count only finalized cells");
+    require(left.state() == PlaybackState::Paused && right.state() == PlaybackState::Paused,
+            "Stepping both traces pauses both");
+
+    right.finish();
+    require(!left.completedResult() && right.completedResult(),
+            "The searches can finish at different times");
+    left.finish();
+    const auto* leftResult = left.completedResult();
+    const auto* rightResult = right.completedResult();
+    require(leftResult && rightResult && leftResult->found && rightResult->found &&
+            leftResult->totalCost == rightResult->totalCost, "Both algorithms solve the same map");
+    require(left.visitedCells() > right.visitedCells(),
+            "A* visits fewer cells in the open-grid fixture");
+    require(left.overlayAt(grid.start()) == CellOverlay::Path &&
+            right.overlayAt(grid.start()) == CellOverlay::Path, "Each trace paints its own path");
+
+    left.clear();
+    right.clear();
+    require(left.visitedCells() == 0 && right.visitedCells() == 0,
+            "Clearing both traces resets their counters");
+}
+
 } // namespace
 
 int main()
@@ -116,6 +153,7 @@ int main()
     try {
         testOrderedPlayback();
         testClearReloadAndInstant();
+        testComparisonPlayback();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return EXIT_FAILURE;

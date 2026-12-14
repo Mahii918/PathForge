@@ -6,6 +6,12 @@ The resizable Raylib window has an interactive 30 × 40 grid for painting walls,
 
 **Map tools** are on the left. The grid and its color legend are in the middle. **Algorithm** and **Playback** are on the right. The strip along the bottom shows editing hints and search results.
 
+## Compare Dijkstra and A*
+
+Select **Compare** at the top, then choose **Run both**. Dijkstra appears on the left and A* on the right. At narrow window sizes, Dijkstra appears above A*. Either grid can edit the shared map. Both traces use the same playback controls and speed. **Step** advances each unfinished trace by one event.
+
+Each grid shows how many cells its algorithm has visited so far. When its trace finishes, it shows the final path, move count, and total cost. Both algorithms should agree on the optimal cost, even if they choose different paths. Choose **Single view** to return to one grid with your map edits intact.
+
 ## Windows 10/11 setup
 
 1. Open Visual Studio Installer and install or complete **Visual Studio 2022 Community** or **Build Tools 2022**. Select **Desktop development with C++**, the **MSVC v143 x64/x86 build tools**, and a **Windows 10 or 11 SDK**. [Microsoft C++ setup for VS Code](https://code.visualstudio.com/docs/cpp/config-msvc/)

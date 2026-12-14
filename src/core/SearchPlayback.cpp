@@ -26,6 +26,7 @@ void SearchPlayback::clear()
     overlay_.clear();
     extracted_.reset();
     nextEvent_ = 0;
+    visitedCells_ = 0;
     eventCredit_ = 0;
 }
 
@@ -93,6 +94,7 @@ void SearchPlayback::applyNext()
         break;
     case SearchEventType::Explored:
         overlay_[index(event.position)] = CellOverlay::Explored;
+        ++visitedCells_;
         break;
     case SearchEventType::Path:
         overlay_[index(event.position)] = CellOverlay::Path;

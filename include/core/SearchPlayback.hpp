@@ -19,6 +19,7 @@ public:
     void advance(double seconds, double eventsPerSecond);
 
     PlaybackState state() const { return state_; }
+    std::size_t visitedCells() const { return visitedCells_; }
     bool hasNoPath() const;
     std::optional<Position> extracted() const { return extracted_; }
     CellOverlay overlayAt(Position position) const;
@@ -34,6 +35,7 @@ private:
     PlaybackState state_ = PlaybackState::Idle;
     std::size_t columns_ = 0;
     std::size_t nextEvent_ = 0;
+    std::size_t visitedCells_ = 0;
     double eventCredit_ = 0;
 };
 

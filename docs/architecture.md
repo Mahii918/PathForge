@@ -47,6 +47,8 @@ When requested, the search records frontier insertions, heap extractions, finali
 
 The grid editor draws terrain and endpoints from `Grid` and search colors from the overlay. Clearing playback discards the trace. Changing terrain or moving an endpoint invalidates the old trace. Event history takes \(O(E + V)\) space, and the overlay takes \(O(V)\) space.
 
+The comparison preview runs both algorithms against the shared grid, then gives each result its own `SearchPlayback` instance. A shared frame interval and event rate advance the traces independently so each can finish at its own time. The visited count increments as the replay finalizes each cell. Editing either comparison grid changes the same terrain and clears both overlays.
+
 ## Planned threading
 
 The main thread will own Raylib, grid edits, animation, and movement. The worker will take a snapshot by value, compute independently, and publish results through a mutex-protected handoff. Each request will carry an ID so edits can invalidate old results. Atomic cancellation will let the worker stop early, and the controller will join it before shutdown. The worker keeps the render loop responsive while the search does its work on the snapshot.
@@ -60,7 +62,7 @@ The main thread will own Raylib, grid edits, animation, and movement. The worker
 | 3 | Dijkstra, A*, and algorithm tests | Complete. Debug build and both CTest suites passed. The search suite also passed in the user's local PowerShell session. |
 | 4 | Search event playback and controls | Complete. Debug build and all three CTest suites passed. The user verified playback in the desktop editor. |
 | 5 | Weighted terrain, maze generation, and configurable dimensions | Pending |
-| 6 | Side-by-side comparison and repeated benchmarking | Pending |
+| 6 | Side-by-side comparison and repeated benchmarking | Comparison preview implemented. Timing metrics and repeated benchmarking pending. |
 | 7 | Worker thread, cancellation, and result handoff | Pending |
 | 8 | Player movement, route following, and replanning | Pending |
 | 9 | Interface polish, shortcuts, and help | Pending |

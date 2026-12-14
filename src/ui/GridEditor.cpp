@@ -167,11 +167,12 @@ struct GridLayout {
     }
 };
 
-GridLayout layoutGrid(const Grid& grid, Rectangle board)
+constexpr int comparisonHeader = 36;
+constexpr int comparisonFooter = 31;
+constexpr int comparisonGridPadding = 10;
+
+GridLayout layoutGrid(const Grid& grid, Rectangle board, int top, int bottom, int horizontalPadding)
 {
-    constexpr int horizontalPadding = 22;
-    constexpr int top = 45;
-    const int bottom = board.width >= 620 ? 47 : 62;
     const int availableWidth = static_cast<int>(board.width) - horizontalPadding;
     const int availableHeight = static_cast<int>(board.height) - top - bottom;
     const int cellSize = std::max(1, std::min(availableWidth / grid.columns(),
@@ -182,6 +183,29 @@ GridLayout layoutGrid(const Grid& grid, Rectangle board)
              board.y + static_cast<float>(top + (availableHeight - height) / 2),
              static_cast<float>(width), static_cast<float>(height)},
             cellSize};
+}
+
+std::array<Rectangle, 2> comparisonPanes(const Grid& grid, Rectangle board)
+{
+    constexpr float padding = 8;
+    constexpr float gap = 8;
+    const float x = board.x + padding;
+    const float y = board.y + padding;
+    const float width = board.width - 2 * padding;
+    const float height = board.height - (board.width >= 620 ? 46 : 64);
+    if (board.width >= 570) {
+        const float paneWidth = (width - gap) / 2;
+        const int cellSize = (static_cast<int>(paneWidth) - comparisonGridPadding) / grid.columns();
+        const float fittedHeight = static_cast<float>(cellSize * grid.rows() +
+                                                      comparisonHeader + comparisonFooter);
+        const float paneHeight = std::min(height, fittedHeight);
+        const float centeredY = y + (height - paneHeight) / 2;
+        return {{{x, centeredY, paneWidth, paneHeight},
+                 {x + paneWidth + gap, centeredY, paneWidth, paneHeight}}};
+    }
+
+    const float paneHeight = (height - gap) / 2;
+    return {{{x, y, width, paneHeight}, {x, y + paneHeight + gap, width, paneHeight}}};
 }
 
 void drawEndpoint(const Font& font, Rectangle cell, const char* label)
@@ -202,7 +226,7 @@ void drawGrid(const Font& font, const Grid& grid, const SearchPlayback& playback
     const Rectangle bounds = layout.bounds;
     DrawRectangleLinesEx({bounds.x - 1, bounds.y - 1, bounds.width + 2, bounds.height + 2},
                          1, border);
-    constexpr float gap = 1;
+    const float gap = layout.cellSize >= 4 ? 1.0F : 0.0F;
     const auto current = playback.extracted();
     for (int row = 0; row < grid.rows(); ++row) {
         for (int column = 0; column < grid.columns(); ++column) {
@@ -231,7 +255,7 @@ void drawGrid(const Font& font, const Grid& grid, const SearchPlayback& playback
                 drawEndpoint(font, fill, isStart ? "S" : "D");
             }
             if (current == position) {
-                DrawRectangleLinesEx(fill, 2, extracted);
+                DrawRectangleLinesEx(fill, layout.cellSize >= 8 ? 2.0F : 1.0F, extracted);
             } else if (hovered == position) {
                 DrawRectangleLinesEx(fill, 1, foreground);
             }
@@ -240,17 +264,39 @@ void drawGrid(const Font& font, const Grid& grid, const SearchPlayback& playback
 
     if (playback.hasNoPath()) {
         constexpr const char* label = "No path found";
-        const int fontSize = bounds.width < 300 ? 26 : 32;
-        const float width = textWidth(font, label, fontSize) + 64;
-        constexpr float height = 70;
+        const bool small = bounds.width < 240;
+        const int fontSize = small ? 20 : 30;
+        const float padding = small ? 14.0F : 30.0F;
+        const float width = textWidth(font, label, fontSize) + 2 * padding;
+        const float height = small ? 44.0F : 64.0F;
         const Rectangle notice{bounds.x + (bounds.width - width) / 2,
                                bounds.y + (bounds.height - height) / 2,
                                width, height};
         constexpr Color alertText{255, 180, 188, 255};
         DrawRectangleRounded(notice, 0.32F, 12, Color{56, 28, 41, 248});
         DrawRectangleRoundedLinesEx(notice, 0.32F, 12, 1, alertText);
-        drawText(font, label, notice.x + 32,
+        drawText(font, label, notice.x + padding,
                  notice.y + (height - static_cast<float>(fontSize)) / 2, fontSize, alertText);
+    }
+}
+
+void drawComparisonPane(const Font& font, Rectangle pane, const char* algorithm, const Grid& grid,
+                        const SearchPlayback& playback, GridLayout layout, std::optional<Position> hovered)
+{
+    drawPanel(pane, background);
+    drawText(font, algorithm, pane.x + 12, pane.y + 8, 19, foreground);
+    if (playback.state() != PlaybackState::Idle) {
+        const std::string visited = "Visited " + std::to_string(playback.visitedCells());
+        drawText(font, visited.c_str(),
+                 pane.x + pane.width - 12 - textWidth(font, visited.c_str(), 15),
+                 pane.y + 10, 15, muted);
+    }
+    drawGrid(font, grid, playback, layout, hovered);
+
+    if (const auto* result = playback.completedResult(); result && result->found) {
+        const std::string route = std::to_string(result->pathLength()) + " moves  |  Cost " +
+                                  std::to_string(result->totalCost);
+        drawText(font, route.c_str(), pane.x + 12, pane.y + pane.height - 25, 15, start);
     }
 }
 
@@ -303,12 +349,40 @@ void GridEditor::frame()
     const int width = GetScreenWidth();
     const int height = GetScreenHeight();
     const WorkspaceLayout workspace = layoutWorkspace(width, height);
-    const GridLayout gridLayout = layoutGrid(grid_, workspace.board);
-    const auto hovered = gridLayout.hitTest(GetMousePosition());
 
     ClearBackground(background);
     drawText(font_, "PathForge", 17, 9, 36, foreground);
+    const float tabsRight = static_cast<float>(width) - 14;
+    const bool singleClicked = controlButton(font_, {tabsRight - 210, 12, 101, 30}, "Single view",
+                                             true, comparing_ ? ButtonStyle::Normal : ButtonStyle::Selected);
+    const bool compareClicked = controlButton(font_, {tabsRight - 101, 12, 101, 30}, "Compare",
+                                              true, comparing_ ? ButtonStyle::Selected : ButtonStyle::Normal);
+    if ((singleClicked && comparing_) || (compareClicked && !comparing_)) {
+        comparing_ = compareClicked;
+        clearTraces();
+        leftStroke_ = false;
+        previousCell_.reset();
+        message_ = nullptr;
+    }
     drawDivider(14, 53, static_cast<float>(width - 28));
+
+    const auto panes = comparing_ ? comparisonPanes(grid_, workspace.board)
+                                  : std::array<Rectangle, 2>{workspace.board, {}};
+    std::array<GridLayout, 2> layouts{};
+    const std::size_t paneCount = comparing_ ? 2 : 1;
+    std::optional<Position> hovered;
+    for (std::size_t index = 0; index < paneCount; ++index) {
+        const int bottom = comparing_ ? comparisonFooter : (workspace.board.width >= 620 ? 47 : 62);
+        layouts[index] = layoutGrid(grid_, panes[index], comparing_ ? comparisonHeader : 45,
+                                    bottom, comparing_ ? comparisonGridPadding : 22);
+        if (const auto cell = layouts[index].hitTest(GetMousePosition())) {
+            if (hoveredPane_ != index) {
+                previousCell_.reset();
+            }
+            hoveredPane_ = index;
+            hovered = cell;
+        }
+    }
 
     drawPanel(workspace.editing, panel);
     drawPanel(workspace.board, canvas);
@@ -316,29 +390,40 @@ void GridEditor::frame()
     editingControls(workspace.editing);
     editGrid(hovered);
     playbackControls(workspace.search);
-    playback_.advance(GetFrameTime(), speed_);
+    const double elapsed = GetFrameTime();
+    for (auto& playback : playbacks_) {
+        playback.advance(elapsed, speed_);
+    }
 
-    const float boardLeft = workspace.board.x;
-    const float boardTop = workspace.board.y;
-    drawText(font_, "Grid", boardLeft + 12, boardTop + 9, 22, foreground);
-    drawGrid(font_, grid_, playback_, gridLayout, hovered);
+    if (comparing_) {
+        drawComparisonPane(font_, panes[0], "Dijkstra", grid_, playbacks_[0], layouts[0], hovered);
+        drawComparisonPane(font_, panes[1], "A*", grid_, playbacks_[1], layouts[1], hovered);
+    } else {
+        drawText(font_, "Grid", workspace.board.x + 12, workspace.board.y + 9, 22, foreground);
+        drawGrid(font_, grid_, playbacks_[0], layouts[0], hovered);
+    }
     drawLegend(font_, workspace.board);
 
     const auto& selectedTool = buttons[static_cast<std::size_t>(tool_)];
     std::string status = message_ ? message_ : selectedTool.hint;
     Color statusColor = muted;
     if (!message_) {
-        if (const auto* result = playback_.completedResult()) {
-            if (result->found) {
+        const auto state = playbackState();
+        if (state == PlaybackState::Finished) {
+            const auto* result = playbacks_[0].completedResult();
+            if (result && !result->found) {
+                status = "Edit the walls or move an endpoint, then restart.";
+            } else if (comparing_) {
+                status = "Comparison complete";
+                statusColor = start;
+            } else if (result) {
                 status = "Path found  |  " + std::to_string(result->pathLength()) +
                          " moves  |  Cost " + std::to_string(result->totalCost);
                 statusColor = start;
-            } else {
-                status = "Edit the walls or move an endpoint, then restart.";
             }
-        } else if (playback_.state() == PlaybackState::Playing) {
-            status = "Showing search progress";
-        } else if (playback_.state() == PlaybackState::Paused) {
+        } else if (state == PlaybackState::Playing) {
+            status = comparing_ ? "Showing both searches" : "Showing search progress";
+        } else if (state == PlaybackState::Paused) {
             status = "Paused";
         }
     }
@@ -402,7 +487,7 @@ void GridEditor::editGrid(std::optional<Position> hovered)
             const Position before = movingStart ? grid_.start() : grid_.destination();
             const bool placed = movingStart ? grid_.setStart(*hovered) : grid_.setDestination(*hovered);
             if (placed && before != *hovered) {
-                playback_.clear();
+                clearTraces();
             }
             message_ = placed ? nullptr : "Choose an empty square.";
         }
@@ -412,7 +497,7 @@ void GridEditor::editGrid(std::optional<Position> hovered)
         const Terrain terrain = eraseWithRight || tool_ == Tool::Erase ? Terrain::Empty : Terrain::Wall;
         const Position from = previousTerrain_ == terrain ? previousCell_.value_or(*hovered) : *hovered;
         if (paintLine(from, *hovered, terrain)) {
-            playback_.clear();
+            clearTraces();
         }
         previousCell_ = hovered;
         previousTerrain_ = terrain;
@@ -421,7 +506,6 @@ void GridEditor::editGrid(std::optional<Position> hovered)
         previousCell_.reset();
         previousTerrain_.reset();
     }
-
 }
 
 void GridEditor::playbackControls(Rectangle area)
@@ -429,29 +513,32 @@ void GridEditor::playbackControls(Rectangle area)
     const Vector2 mouse = GetMousePosition();
     const bool clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     const float x = area.x + 12;
-    const float y = area.y;
+    const float y = comparing_ ? area.y - 92 : area.y;
     const float width = area.width - 24;
     constexpr float gap = 7;
     const float half = (width - gap) / 2;
     const float second = x + half + gap;
-    drawText(font_, "Algorithm", x, y + 9, 22, foreground);
-    const bool aStarClicked = controlButton(font_, {x, y + 45, half, 32}, "A*", true,
-                                            useAStar_ ? ButtonStyle::Selected : ButtonStyle::Normal);
-    const bool dijkstraClicked = controlButton(font_, {second, y + 45, half, 32}, "Dijkstra", true,
-                                               useAStar_ ? ButtonStyle::Normal : ButtonStyle::Selected);
-    if ((aStarClicked && !useAStar_) || (dijkstraClicked && useAStar_)) {
-        useAStar_ = aStarClicked;
-        playback_.clear();
-        message_ = nullptr;
+    if (!comparing_) {
+        drawText(font_, "Algorithm", x, y + 9, 22, foreground);
+        const bool aStarClicked = controlButton(font_, {x, y + 45, half, 32}, "A*", true,
+                                                useAStar_ ? ButtonStyle::Selected : ButtonStyle::Normal);
+        const bool dijkstraClicked = controlButton(font_, {second, y + 45, half, 32}, "Dijkstra", true,
+                                                   useAStar_ ? ButtonStyle::Normal : ButtonStyle::Selected);
+        if ((aStarClicked && !useAStar_) || (dijkstraClicked && useAStar_)) {
+            useAStar_ = aStarClicked;
+            clearTraces();
+            message_ = nullptr;
+        }
+        drawDivider(x, y + 91, width);
     }
 
-    drawDivider(x, y + 91, width);
     drawText(font_, "Playback", x, y + 101, 22, foreground);
 
-    const auto state = playback_.state();
+    const auto state = playbackState();
     const bool active = state == PlaybackState::Playing || state == PlaybackState::Paused;
     const bool paused = state == PlaybackState::Paused;
-    const bool startClicked = controlButton(font_, {x, y + 135, width, 36}, "Start search", !active,
+    const bool startClicked = controlButton(font_, {x, y + 135, width, 36},
+                                           comparing_ ? "Run both" : "Start search", !active,
                                            ButtonStyle::Primary);
     const bool pauseClicked = controlButton(font_, {x, y + 179, half, 32}, paused ? "Resume" : "Pause", active);
     const bool stepClicked = controlButton(font_, {second, y + 179, half, 32}, "Step", active);
@@ -487,19 +574,41 @@ void GridEditor::playbackControls(Rectangle area)
     if (instantClicked) {
         instant_ = !instant_;
         if (instant_) {
-            playback_.finish();
+            for (auto& playback : playbacks_) {
+                playback.finish();
+            }
         }
     }
     const bool space = IsKeyPressed(KEY_SPACE);
     if (stopClicked || IsKeyPressed(KEY_C)) {
-        playback_.clear();
+        clearTraces();
         message_ = "Search highlights cleared.";
     } else if (startClicked || restartClicked || IsKeyPressed(KEY_R) || (space && !active)) {
         startSearch();
     } else if (pauseClicked || (space && active)) {
-        playback_.setPaused(!paused);
+        for (auto& playback : playbacks_) {
+            playback.setPaused(!paused);
+        }
     } else if (stepClicked || IsKeyPressed(KEY_N)) {
-        playback_.step();
+        for (auto& playback : playbacks_) {
+            playback.step();
+        }
+    }
+}
+
+PlaybackState GridEditor::playbackState() const
+{
+    const auto secondary = playbacks_[1].state();
+    if (secondary == PlaybackState::Playing || secondary == PlaybackState::Paused) {
+        return secondary;
+    }
+    return playbacks_[0].state();
+}
+
+void GridEditor::clearTraces()
+{
+    for (auto& playback : playbacks_) {
+        playback.clear();
     }
 }
 
@@ -507,11 +616,16 @@ void GridEditor::startSearch()
 {
     const Dijkstra dijkstra;
     const AStar aStar;
-    const Pathfinder& algorithm = useAStar_ ? static_cast<const Pathfinder&>(aStar)
-                                           : static_cast<const Pathfinder&>(dijkstra);
-    playback_.load(algorithm.search(grid_, {true}), grid_);
+    const Pathfinder& first = !comparing_ && useAStar_ ? static_cast<const Pathfinder&>(aStar)
+                                                       : static_cast<const Pathfinder&>(dijkstra);
+    playbacks_[0].load(first.search(grid_, {true}), grid_);
+    if (comparing_) {
+        playbacks_[1].load(aStar.search(grid_, {true}), grid_);
+    }
     if (instant_) {
-        playback_.finish();
+        for (auto& playback : playbacks_) {
+            playback.finish();
+        }
     }
     message_ = nullptr;
 }
