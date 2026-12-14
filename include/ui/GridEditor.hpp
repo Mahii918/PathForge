@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/Grid.hpp"
+#include "core/SearchPlayback.hpp"
 
 #include <optional>
 
@@ -13,9 +13,16 @@ public:
 private:
     enum class Tool { Wall, Erase, Start, Destination };
 
-    void paintLine(Position from, Position to, Terrain terrain);
+    bool paintLine(Position from, Position to, Terrain terrain);
+    void playbackControls();
+    void startSearch();
 
     Grid grid_;
+    SearchPlayback playback_;
+    bool useAStar_ = true;
+    bool instant_ = false;
+    bool draggingSpeed_ = false;
+    float speed_ = 90;
     Tool tool_ = Tool::Wall;
     bool leftStroke_ = false;
     std::optional<Position> previousCell_;

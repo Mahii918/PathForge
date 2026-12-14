@@ -2,7 +2,7 @@
 
 PathForge is a native C++17 desktop project for exploring shortest paths through a grid with obstacles and weighted terrain. The project will show how Dijkstra and A* solve the same map and let players navigate while the map changes.
 
-The resizable Raylib window has an interactive 30 × 40 grid for painting walls, erasing them, and moving the endpoints. Phase 3 adds the Dijkstra and A* search engine. The engine runs through the headless tests in this phase. The window will display routes when Phase 4 connects search and visualization. See the [architecture and phase roadmap](docs/architecture.md).
+The resizable Raylib window has an interactive 30 × 40 grid for painting walls, erasing them, and moving the endpoints. Run Dijkstra or A* to see its frontier, explored cells, and final route. Play the search at your chosen speed, step through it one event at a time, or show the result instantly. See the [architecture and phase roadmap](docs/architecture.md).
 
 ## Windows 10/11 setup
 
@@ -38,7 +38,8 @@ $files = @(
     'include/core/Grid.hpp', 'src/core/Grid.cpp',
     'include/ui/GridEditor.hpp', 'src/ui/GridEditor.cpp', 'tests/GridTests.cpp',
     'include/algorithms/Pathfinder.hpp', 'src/algorithms/Pathfinder.cpp',
-    'tests/PathfinderTests.cpp'
+    'tests/PathfinderTests.cpp', 'include/core/SearchPlayback.hpp',
+    'src/core/SearchPlayback.cpp', 'tests/SearchPlaybackTests.cpp'
 )
 New-Item -ItemType File -Path $files | Out-Null
 ```
@@ -83,4 +84,17 @@ Build the Debug configuration, then run both CTest suites. The second command sh
 & 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C Debug -R PathfinderTests -V
 ```
 
-Expect both suites to pass. The route suite checks that each path starts and ends at the correct cells, moves one cell at a time, avoids walls, and reports the cost of entering each visited cell. It checks a known weighted case where a four-move detour costs 6 and the two-move direct route costs 13. It also covers disconnected grids, zero-cost cells, repeated searches after edits, and 100 seeded random maps.
+Expect the suites to pass. The route suite checks that each path starts and ends at the correct cells, moves one cell at a time, avoids walls, and reports the cost of entering each visited cell. It checks a known weighted case where a four-move detour costs 6 and the two-move direct route costs 13. It also covers disconnected grids, zero-cost cells, repeated searches after edits, and 100 seeded random maps.
+
+## Verify Phase 4
+
+1. Launch `PathForge.exe`, drag the speed slider to the left, and press **Start**. Watch for blue frontier cells, an outline on the latest heap extraction, teal explored cells, and a gold final route.
+2. Press **Pause**, then **Step** several times. Each click applies one event. Press **Resume** and check that the status reports **Path found** with a move count and cost.
+3. Paint a wall between the endpoints and press **Restart**. Check that the new route goes around the wall. Press **Stop** during playback or **Clear trace** after it finishes. The wall should stay in place.
+4. Use **Algo** to switch algorithms. Turn **Instant** on and press **Start** to display the result immediately. To check a failed search, paint walls on the four cells next to the destination and rerun. The status should say **No valid path**.
+
+**Space** starts, pauses, or resumes. **N** steps through an active trace, **R** restarts, and **C** clears the trace. The playback test suite can run without opening the window.
+
+```powershell
+& 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C Debug -R SearchPlaybackTests --output-on-failure
+```

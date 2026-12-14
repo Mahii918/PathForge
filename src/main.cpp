@@ -5,12 +5,12 @@
 int main()
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-    InitWindow(1040, 780, "PathForge");
+    InitWindow(1040, 820, "PathForge");
     if (!IsWindowReady()) {
         return 1;
     }
 
-    SetWindowMinSize(560, 440);
+    SetWindowMinSize(640, 520);
     SetTargetFPS(60);
     pathforge::GridEditor editor;
 

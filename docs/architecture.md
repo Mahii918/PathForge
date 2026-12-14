@@ -1,6 +1,6 @@
 # PathForge architecture
 
-Phase 3 includes the grid editor and the headless search engine. `Grid` stores cells in a flat, row-major vector and keeps the endpoint positions separately. It validates edits so callers share the same rules for bounds, walls, and endpoints. `GridEditor` translates pointer coordinates into row and column indices and uses those same cell bounds when drawing. The diagram below describes the planned application.
+Phase 4 includes the grid editor, search engine, and a separate search playback layer. `Grid` stores cells in a flat, row-major vector and keeps the endpoint positions separately. It validates edits so callers share the same rules for bounds, walls, and endpoints. `GridEditor` translates pointer coordinates into row and column indices and uses those same cell bounds when drawing. The diagram below describes the planned application.
 
 ```mermaid
 flowchart LR
@@ -41,6 +41,12 @@ With \(V = R × C\) cells and \(E = O(V)\) traversable edges, both algorithms ha
 
 Entering costs are available in the grid model and search tests. The editor gains weighted-terrain controls in Phase 5.
 
+## Search playback
+
+When requested, the search records frontier insertions, heap extractions, finalizations, and the ordered final path. It returns the entire event history before animation begins. `SearchPlayback` owns the history, cursor, and overlay. It advances according to elapsed frame time, consumes exactly one event when stepping, or applies all pending events in instant mode. Recording is optional so callers can run searches without storing animation events.
+
+The grid editor draws terrain and endpoints from `Grid` and search colors from the overlay. Clearing playback discards the trace. Changing terrain or moving an endpoint invalidates the old trace. Event history takes \(O(E + V)\) space, and the overlay takes \(O(V)\) space.
+
 ## Planned threading
 
 The main thread will own Raylib, grid edits, animation, and movement. The worker will take a snapshot by value, compute independently, and publish results through a mutex-protected handoff. Each request will carry an ID so edits can invalidate old results. Atomic cancellation will let the worker stop early, and the controller will join it before shutdown. The worker keeps the render loop responsive while the search does its work on the snapshot.
@@ -52,7 +58,7 @@ The main thread will own Raylib, grid edits, animation, and movement. The worker
 | 1 | CMake, Raylib, and native window | Complete. Manually verified launch, centered layout during resizing, and Esc to close. |
 | 2 | Interactive grid and endpoint editing | Complete. Debug build and CTest passed. Wall painting, erasing, and destination placement verified manually. |
 | 3 | Dijkstra, A*, and algorithm tests | Complete. Debug build and both CTest suites passed. The search suite also passed in the user's local PowerShell session. |
-| 4 | Search event playback and controls | Pending |
+| 4 | Search event playback and controls | Complete. Debug build and all three CTest suites passed. The user verified playback in the desktop editor. |
 | 5 | Weighted terrain, maze generation, and configurable dimensions | Pending |
 | 6 | Side-by-side comparison and repeated benchmarking | Pending |
 | 7 | Worker thread, cancellation, and result handoff | Pending |

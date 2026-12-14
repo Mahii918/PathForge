@@ -27,12 +27,24 @@ struct LowestPriorityFirst {
 };
 
 template <typename Heuristic>
-SearchResult bestFirstSearch(const Grid& grid, Heuristic estimate)
+SearchResult bestFirstSearch(const Grid& grid, Heuristic estimate, SearchOptions options)
 {
     const Position start = grid.start();
     const Position goal = grid.destination();
+    SearchResult result;
+    const auto record = [&result, options](SearchEventType type, Position position) {
+        if (options.recordEvents) {
+            result.events.push_back({type, position});
+        }
+    };
     if (start == goal) {
-        return {true, {start}, 0};
+        result.found = true;
+        result.path.push_back(start);
+        record(SearchEventType::Frontier, start);
+        record(SearchEventType::Extracted, start);
+        record(SearchEventType::Explored, start);
+        record(SearchEventType::Path, start);
+        return result;
     }
 
     const auto columns = static_cast<std::size_t>(grid.columns());
@@ -49,18 +61,20 @@ SearchResult bestFirstSearch(const Grid& grid, Heuristic estimate)
     std::priority_queue<FrontierEntry, std::vector<FrontierEntry>, LowestPriorityFirst> frontier;
     distances[indexOf(start)] = 0;
     frontier.push({start, 0, estimate(start)});
+    record(SearchEventType::Frontier, start);
 
     while (!frontier.empty()) {
         const FrontierEntry current = frontier.top();
         frontier.pop();
+        record(SearchEventType::Extracted, current.position);
         const std::size_t currentIndex = indexOf(current.position);
         if (finalized[currentIndex] || current.distance != distances[currentIndex]) {
             continue;
         }
 
         finalized[currentIndex] = true;
+        record(SearchEventType::Explored, current.position);
         if (current.position == goal) {
-            SearchResult result;
             result.found = true;
             result.totalCost = current.distance;
             for (Position position = goal; position != start; position = parents[indexOf(position)]) {
@@ -68,6 +82,11 @@ SearchResult bestFirstSearch(const Grid& grid, Heuristic estimate)
             }
             result.path.push_back(start);
             std::reverse(result.path.begin(), result.path.end());
+            if (options.recordEvents) {
+                for (const Position position : result.path) {
+                    record(SearchEventType::Path, position);
+                }
+            }
             return result;
         }
 
@@ -95,9 +114,10 @@ SearchResult bestFirstSearch(const Grid& grid, Heuristic estimate)
             parents[neighborIndex] = current.position;
             const PathCost priority = candidate + std::min(estimate(neighbor), infinity - candidate);
             frontier.push({neighbor, candidate, priority});
+            record(SearchEventType::Frontier, neighbor);
         }
     }
-    return {};
+    return result;
 }
 
 int minimumEntryCost(const Grid& grid)
@@ -116,12 +136,12 @@ int minimumEntryCost(const Grid& grid)
 
 } // namespace
 
-SearchResult Dijkstra::search(const Grid& grid) const
+SearchResult Dijkstra::search(const Grid& grid, SearchOptions options) const
 {
-    return bestFirstSearch(grid, [](Position) -> PathCost { return 0; });
+    return bestFirstSearch(grid, [](Position) -> PathCost { return 0; }, options);
 }
 
-SearchResult AStar::search(const Grid& grid) const
+SearchResult AStar::search(const Grid& grid, SearchOptions options) const
 {
     const Position goal = grid.destination();
     const PathCost minimumCost = minimumEntryCost(grid);
@@ -130,7 +150,7 @@ SearchResult AStar::search(const Grid& grid) const
         const auto columns = static_cast<PathCost>(std::abs(position.column - goal.column));
         return (rows + columns) * minimumCost;
     };
-    return bestFirstSearch(grid, manhattan);
+    return bestFirstSearch(grid, manhattan, options);
 }
 
 } // namespace pathforge

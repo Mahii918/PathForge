@@ -1,0 +1,112 @@
+#include "core/SearchPlayback.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+
+namespace {
+
+using namespace pathforge;
+
+void require(bool condition, const char* message)
+{
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+void testOrderedPlayback()
+{
+    const Grid grid(1, 3);
+    const AStar algorithm;
+    const auto result = algorithm.search(grid, {true});
+    const auto withoutHistory = algorithm.search(grid);
+    require(withoutHistory.events.empty() && withoutHistory.path == result.path &&
+            withoutHistory.totalCost == result.totalCost, "Recording preserves the search result");
+    require(result.events.size() == 12, "Three insertions, extractions, finalizations and path cells");
+    const std::size_t pathOffset = result.events.size() - result.path.size();
+    for (std::size_t index = 0; index < result.path.size(); ++index) {
+        const auto& event = result.events[pathOffset + index];
+        require(event.type == SearchEventType::Path && event.position == result.path[index],
+                "Path events follow route order");
+    }
+
+    SearchPlayback playback;
+    playback.load(result, grid);
+    require(playback.state() == PlaybackState::Playing, "Run starts playing");
+    require(!playback.completedResult(), "Result waits for playback");
+    playback.advance(0.25, 2);
+    require(playback.overlayAt(grid.start()) == CellOverlay::None, "Accumulate fractional events");
+    playback.advance(0.25, 2);
+    require(playback.overlayAt(grid.start()) == CellOverlay::Frontier, "First event adds start");
+
+    playback.setPaused(true);
+    playback.advance(10, 200);
+    require(!playback.extracted(), "Pause holds the event cursor");
+    playback.step();
+    require(playback.state() == PlaybackState::Paused && playback.extracted() == grid.start(),
+            "Single step highlights the extraction");
+    playback.step();
+    require(!playback.extracted() && playback.overlayAt(grid.start()) == CellOverlay::Explored &&
+            playback.overlayAt({0, 1}) == CellOverlay::None, "One event finalizes the start");
+
+    playback.setPaused(false);
+    playback.advance(1, 100);
+    const auto* completed = playback.completedResult();
+    require(completed && completed->found && completed->pathLength() == 2, "Resume reaches the result");
+    for (const Position position : result.path) {
+        require(playback.overlayAt(position) == CellOverlay::Path, "Path is painted in the overlay");
+        require(grid.at(position).terrain == Terrain::Empty, "Playback preserves terrain");
+    }
+}
+
+void testClearReloadAndInstant()
+{
+    Grid grid(1, 3);
+    const Dijkstra algorithm;
+    SearchPlayback playback;
+    playback.load(algorithm.search(grid, {true}), grid);
+    playback.step();
+    playback.clear();
+    playback.step();
+    playback.finish();
+    require(playback.state() == PlaybackState::Idle && !playback.completedResult() &&
+            playback.overlayAt(grid.start()) == CellOverlay::None, "Stop clears only playback");
+
+    require(grid.setTerrain({0, 1}, Terrain::Wall), "Set a wall");
+    const auto disconnected = algorithm.search(grid, {true});
+    require(!disconnected.found && disconnected.events.size() == 3,
+            "Unreachable searches retain frontier, extraction, and explored events");
+    playback.load(disconnected, grid);
+    playback.finish();
+    require(playback.completedResult() && !playback.completedResult()->found &&
+            playback.overlayAt({0, 1}) == CellOverlay::None &&
+            playback.overlayAt(grid.start()) == CellOverlay::Explored, "Instant unreachable trace");
+    playback.clear();
+    require(grid.at({0, 1}).terrain == Terrain::Wall, "Clear preserves the wall");
+
+    const Grid singleCell(1, 1);
+    playback.load(algorithm.search(singleCell, {true}), singleCell);
+    playback.finish();
+    require(playback.completedResult() && playback.completedResult()->found &&
+            playback.overlayAt(singleCell.start()) == CellOverlay::Path,
+            "New grid receives its own final overlay");
+
+    playback.load(algorithm.search(singleCell), singleCell);
+    require(playback.completedResult() && playback.overlayAt(singleCell.start()) == CellOverlay::Path,
+            "A result without history still displays its final path");
+}
+
+} // namespace
+
+int main()
+{
+    try {
+        testOrderedPlayback();
+        testClearReloadAndInstant();
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}
