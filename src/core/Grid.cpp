@@ -40,6 +40,11 @@ bool Grid::contains(Position position) const
            position.column >= 0 && position.column < columns_;
 }
 
+bool Grid::isPassable(Position position) const
+{
+    return contains(position) && cells_[index(position)].terrain == Terrain::Empty;
+}
+
 const Cell& Grid::at(Position position) const
 {
     if (!contains(position)) {
@@ -55,7 +60,16 @@ bool Grid::setTerrain(Position position, Terrain terrain)
         return false;
     }
 
-    cells_[index(position)].terrain = terrain;
+    cells_[index(position)] = Cell{terrain};
+    return true;
+}
+
+bool Grid::setMovementCost(Position position, int cost)
+{
+    if (cost < 0 || !isPassable(position)) {
+        return false;
+    }
+    cells_[index(position)].movementCost = cost;
     return true;
 }
 
@@ -85,8 +99,7 @@ std::size_t Grid::index(Position position) const
 
 bool Grid::canPlaceEndpoint(Position position, Position otherEndpoint) const
 {
-    return contains(position) && !(position == otherEndpoint) &&
-           cells_[index(position)].terrain != Terrain::Wall;
+    return position != otherEndpoint && isPassable(position);
 }
 
 } // namespace pathforge

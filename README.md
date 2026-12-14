@@ -2,7 +2,7 @@
 
 PathForge is a native C++17 desktop project for exploring shortest paths through a grid with obstacles and weighted terrain. The project will show how Dijkstra and A* solve the same map and let players navigate while the map changes.
 
-Phase 2 adds an interactive 30 × 40 grid to the resizable Raylib window. Paint walls, erase them, and move the start and destination. See the [architecture and phase roadmap](docs/architecture.md) for the remaining work.
+The resizable Raylib window has an interactive 30 × 40 grid for painting walls, erasing them, and moving the endpoints. Phase 3 adds the Dijkstra and A* search engine. The engine runs through the headless tests in this phase. The window will display routes when Phase 4 connects search and visualization. See the [architecture and phase roadmap](docs/architecture.md).
 
 ## Windows 10/11 setup
 
@@ -36,7 +36,9 @@ New-Item -ItemType Directory -Force -Path $directories | Out-Null
 $files = @(
     'CMakeLists.txt', '.gitignore', 'src/main.cpp', 'README.md', 'docs/architecture.md',
     'include/core/Grid.hpp', 'src/core/Grid.cpp',
-    'include/ui/GridEditor.hpp', 'src/ui/GridEditor.cpp', 'tests/GridTests.cpp'
+    'include/ui/GridEditor.hpp', 'src/ui/GridEditor.cpp', 'tests/GridTests.cpp',
+    'include/algorithms/Pathfinder.hpp', 'src/algorithms/Pathfinder.cpp',
+    'tests/PathfinderTests.cpp'
 )
 New-Item -ItemType File -Path $files | Out-Null
 ```
@@ -72,12 +74,13 @@ The source override bypasses the dependency download. [CMake FetchContent docume
 4. Select **Start** with **3** or **Destination** with **4** and click an empty cell. Check that the marker moves. Try clicking a wall or the other endpoint. The marker should stay put.
 5. Resize the window and confirm the grid stays centered and mouse edits still land on the cell under the pointer. Press **Esc** to close.
 
-## Run the grid tests
+## Verify Phase 3
 
-After building, run the following command. The tests exercise terrain edits, endpoint placement, invalid coordinates, and minimum-size grids without opening a window.
+Build the Debug configuration, then run both CTest suites. The second command shows the search suite's output and exercises both algorithms without opening a window.
 
 ```powershell
-ctest --test-dir build -C Debug --output-on-failure
+& 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C Debug --output-on-failure
+& 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C Debug -R PathfinderTests -V
 ```
 
-From PowerShell, use `& 'C:/Program Files/CMake/bin/ctest.exe'` in place of `ctest` if CMake's bin directory is outside your `PATH`.
+Expect both suites to pass. The route suite checks that each path starts and ends at the correct cells, moves one cell at a time, avoids walls, and reports the cost of entering each visited cell. It checks a known weighted case where a four-move detour costs 6 and the two-move direct route costs 13. It also covers disconnected grids, zero-cost cells, repeated searches after edits, and 100 seeded random maps.

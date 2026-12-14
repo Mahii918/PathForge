@@ -15,10 +15,16 @@ constexpr bool operator==(Position left, Position right)
     return left.row == right.row && left.column == right.column;
 }
 
+constexpr bool operator!=(Position left, Position right)
+{
+    return !(left == right);
+}
+
 enum class Terrain { Empty, Wall };
 
 struct Cell {
     Terrain terrain = Terrain::Empty;
+    int movementCost = 1;
 };
 
 class Grid {
@@ -31,8 +37,10 @@ public:
     Position destination() const { return destination_; }
 
     bool contains(Position position) const;
+    bool isPassable(Position position) const;
     const Cell& at(Position position) const;
     bool setTerrain(Position position, Terrain terrain);
+    bool setMovementCost(Position position, int cost);
     bool setStart(Position position);
     bool setDestination(Position position);
 
