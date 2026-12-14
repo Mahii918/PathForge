@@ -4,6 +4,8 @@ PathForge is a native C++17 desktop project for exploring shortest paths through
 
 The resizable Raylib window has an interactive 30 × 40 grid for painting walls, erasing them, and moving the endpoints. Run Dijkstra or A* to see its frontier, explored cells, and final route. Play the search at your chosen speed, step through it one event at a time, or show the result instantly. See the [architecture and phase roadmap](docs/architecture.md).
 
+**Map tools** are on the left. The grid and its color legend are in the middle. **Algorithm** and **Playback** are on the right. The strip along the bottom shows editing hints and search results.
+
 ## Windows 10/11 setup
 
 1. Open Visual Studio Installer and install or complete **Visual Studio 2022 Community** or **Build Tools 2022**. Select **Desktop development with C++**, the **MSVC v143 x64/x86 build tools**, and a **Windows 10 or 11 SDK**. [Microsoft C++ setup for VS Code](https://code.visualstudio.com/docs/cpp/config-msvc/)
@@ -72,7 +74,7 @@ The source override bypasses the dependency download. [CMake FetchContent docume
 1. Launch `PathForge.exe`. Look for the green **S** and red **D** on the grid.
 2. Select **Wall** or press **1**, then left-click or drag over empty cells. Try dragging across either endpoint. The endpoints should stay in place.
 3. Select **Erase** or press **2**, then left-click or drag to erase walls. Right-click or right-drag also erases walls with any selected tool.
-4. Select **Start** with **3** or **Destination** with **4** and click an empty cell. Check that the marker moves. Try clicking a wall or the other endpoint. The marker should stay put.
+4. Select **Start** with **3** or **Goal** with **4** and click an empty cell. Check that the marker moves. Try clicking a wall or the other endpoint. The marker should stay put.
 5. Resize the window and confirm the grid stays centered and mouse edits still land on the cell under the pointer. Press **Esc** to close.
 
 ## Verify Phase 3
@@ -88,10 +90,10 @@ Expect the suites to pass. The route suite checks that each path starts and ends
 
 ## Verify Phase 4
 
-1. Launch `PathForge.exe`, drag the speed slider to the left, and press **Start**. Watch for blue frontier cells, an outline on the latest heap extraction, teal explored cells, and a gold final route.
+1. Launch `PathForge.exe`, drag the speed slider to the left, and press **Start search** in the right panel. Blue **Queued** cells are waiting to be explored. An outline marks the **Current** cell as it is extracted. Teal **Visited** cells have been explored, and the final **Path** is gold.
 2. Press **Pause**, then **Step** several times. Each click applies one event. Press **Resume** and check that the status reports **Path found** with a move count and cost.
-3. Paint a wall between the endpoints and press **Restart**. Check that the new route goes around the wall. Press **Stop** during playback or **Clear trace** after it finishes. The wall should stay in place.
-4. Use **Algo** to switch algorithms. To check a failed search, paint walls on the four cells next to the destination and rerun. Wait for the trace to finish. **No path found** should appear in the center of the grid. With **Instant** on, the finished result appears immediately. Erase a wall to dismiss the notice, then restart.
+3. Paint a wall between the endpoints and press **Restart**. Check that the new route goes around the wall. Press **Stop** during playback or **Clear** after it finishes. The wall should stay in place.
+4. Select either option under **Algorithm**. To check a failed search, paint walls on the four cells next to the destination and rerun. Wait for the trace to finish. **No path found** should appear in the center of the grid. With **Instant result** on, the finished result appears immediately. Erase a wall to dismiss the notice, then restart.
 
 **Space** starts, pauses, or resumes. **N** steps through an active trace, **R** restarts, and **C** clears the trace. The playback test suite can run without opening the window.
 

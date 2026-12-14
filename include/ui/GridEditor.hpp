@@ -2,21 +2,32 @@
 
 #include "core/SearchPlayback.hpp"
 
+#include <raylib.h>
+
 #include <optional>
 
 namespace pathforge {
 
 class GridEditor {
 public:
+    GridEditor();
+    ~GridEditor();
+
+    GridEditor(const GridEditor&) = delete;
+    GridEditor& operator=(const GridEditor&) = delete;
+
     void frame();
 
 private:
     enum class Tool { Wall, Erase, Start, Destination };
 
+    void editingControls(Rectangle panel);
+    void editGrid(std::optional<Position> hovered);
     bool paintLine(Position from, Position to, Terrain terrain);
-    void playbackControls();
+    void playbackControls(Rectangle panel);
     void startSearch();
 
+    Font font_;
     Grid grid_;
     SearchPlayback playback_;
     bool useAStar_ = true;
