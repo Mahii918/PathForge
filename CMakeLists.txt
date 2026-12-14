@@ -11,16 +11,31 @@ FetchContent_Declare(raylib
 )
 FetchContent_MakeAvailable(raylib)
 
-add_executable(PathForge src/main.cpp)
-set_target_properties(PathForge PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED YES
-    CXX_EXTENSIONS NO
-)
-target_link_libraries(PathForge PRIVATE raylib)
+function(pathforge_configure_target target)
+    set_target_properties(${target} PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED YES
+        CXX_EXTENSIONS NO
+    )
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive-)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
 
-if(MSVC)
-    target_compile_options(PathForge PRIVATE /W4 /permissive-)
-elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(PathForge PRIVATE -Wall -Wextra -Wpedantic)
+add_library(pathforge_grid STATIC src/core/Grid.cpp)
+target_include_directories(pathforge_grid PUBLIC include)
+pathforge_configure_target(pathforge_grid)
+
+add_executable(PathForge src/main.cpp src/ui/GridEditor.cpp)
+target_link_libraries(PathForge PRIVATE pathforge_grid raylib)
+pathforge_configure_target(PathForge)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(pathforge_grid_tests tests/GridTests.cpp)
+    target_link_libraries(pathforge_grid_tests PRIVATE pathforge_grid)
+    pathforge_configure_target(pathforge_grid_tests)
+    add_test(NAME GridTests COMMAND pathforge_grid_tests)
 endif()

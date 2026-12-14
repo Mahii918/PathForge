@@ -1,6 +1,6 @@
 # PathForge architecture
 
-Phase 1 implements the CMake target and Raylib entry point in `src/main.cpp`. The diagram and module contracts describe the planned application.
+Phase 2 implements `Grid`, `Cell`, and the Raylib grid editor. `Grid` stores cells in a flat, row-major vector and keeps the endpoint positions separately. It validates edits so callers share the same rules for bounds, walls, and endpoints. `GridEditor` translates pointer coordinates into row and column indices and uses those same cell bounds when drawing. The diagram below describes the planned application.
 
 ```mermaid
 flowchart LR
@@ -40,7 +40,7 @@ The main thread will own Raylib, grid edits, animation, and movement. The worker
 | Phase | Deliverable | Status |
 | --- | --- | --- |
 | 1 | CMake, Raylib, and native window | Complete. Manually verified launch, centered layout during resizing, and Esc to close. |
-| 2 | Interactive grid and endpoint editing | Pending |
+| 2 | Interactive grid and endpoint editing | Complete. Debug build and CTest passed. Wall painting, erasing, and destination placement verified manually. |
 | 3 | Dijkstra, A*, and algorithm tests | Pending |
 | 4 | Search event playback and controls | Pending |
 | 5 | Weighted terrain, maze generation, and configurable dimensions | Pending |

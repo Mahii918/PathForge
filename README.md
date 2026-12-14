@@ -2,7 +2,7 @@
 
 PathForge is a native C++17 desktop project for exploring shortest paths through a grid with obstacles and weighted terrain. The project will show how Dijkstra and A* solve the same map and let players navigate while the map changes.
 
-Phase 1 contains the resizable Raylib window and CMake build. See the [architecture and phase roadmap](docs/architecture.md) for the remaining work.
+Phase 2 adds an interactive 30 × 40 grid to the resizable Raylib window. Paint walls, erase them, and move the start and destination. See the [architecture and phase roadmap](docs/architecture.md) for the remaining work.
 
 ## Windows 10/11 setup
 
@@ -33,7 +33,12 @@ $directories = @(
     'tests', 'docs'
 )
 New-Item -ItemType Directory -Force -Path $directories | Out-Null
-New-Item -ItemType File -Path 'CMakeLists.txt', '.gitignore', 'src/main.cpp', 'README.md', 'docs/architecture.md' | Out-Null
+$files = @(
+    'CMakeLists.txt', '.gitignore', 'src/main.cpp', 'README.md', 'docs/architecture.md',
+    'include/core/Grid.hpp', 'src/core/Grid.cpp',
+    'include/ui/GridEditor.hpp', 'src/ui/GridEditor.cpp', 'tests/GridTests.cpp'
+)
+New-Item -ItemType File -Path $files | Out-Null
 ```
 
 Copy the complete file contents into those paths before configuring. Git tracks files, so directories reserved for later phases may be absent in a checkout.
@@ -59,10 +64,20 @@ cmake --build build --config Debug
 
 The source override bypasses the dependency download. [CMake FetchContent documentation](https://cmake.org/cmake/help/latest/module/FetchContent.html)
 
-## Verify Phase 1
+## Verify Phase 2
 
-1. Launch `PathForge.exe` and check for a navy window titled **PathForge**.
-2. Drag an edge to resize it and check that the title and close hint stay centered. The application requests a minimum size of 400 × 280 pixels.
-3. Press **Esc**, then launch the program again and close it using the window's **X**. Both actions should return to PowerShell with exit code `0`, which you can inspect with `$LASTEXITCODE`.
+1. Launch `PathForge.exe`. Look for the green **S** and red **D** on the grid.
+2. Select **Wall** or press **1**, then left-click or drag over empty cells. Try dragging across either endpoint. The endpoints should stay in place.
+3. Select **Erase** or press **2**, then left-click or drag to erase walls. Right-click or right-drag also erases walls with any selected tool.
+4. Select **Start** with **3** or **Destination** with **4** and click an empty cell. Check that the marker moves. Try clicking a wall or the other endpoint. The marker should stay put.
+5. Resize the window and confirm the grid stays centered and mouse edits still land on the cell under the pointer. Press **Esc** to close.
 
-The algorithm and controller tests will use CTest as those components are added. Benchmarks and screenshots will be recorded after the corresponding modes can be run.
+## Run the grid tests
+
+After building, run the following command. The tests exercise terrain edits, endpoint placement, invalid coordinates, and minimum-size grids without opening a window.
+
+```powershell
+ctest --test-dir build -C Debug --output-on-failure
+```
+
+From PowerShell, use `& 'C:/Program Files/CMake/bin/ctest.exe'` in place of `ctest` if CMake's bin directory is outside your `PATH`.
