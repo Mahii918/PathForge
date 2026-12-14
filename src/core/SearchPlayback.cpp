@@ -74,6 +74,12 @@ const SearchResult* SearchPlayback::completedResult() const
     return state_ == PlaybackState::Finished ? &*result_ : nullptr;
 }
 
+bool SearchPlayback::hasNoPath() const
+{
+    const SearchResult* result = completedResult();
+    return result && !result->found;
+}
+
 void SearchPlayback::applyNext()
 {
     const SearchEvent& event = result_->events[nextEvent_++];

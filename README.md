@@ -91,7 +91,7 @@ Expect the suites to pass. The route suite checks that each path starts and ends
 1. Launch `PathForge.exe`, drag the speed slider to the left, and press **Start**. Watch for blue frontier cells, an outline on the latest heap extraction, teal explored cells, and a gold final route.
 2. Press **Pause**, then **Step** several times. Each click applies one event. Press **Resume** and check that the status reports **Path found** with a move count and cost.
 3. Paint a wall between the endpoints and press **Restart**. Check that the new route goes around the wall. Press **Stop** during playback or **Clear trace** after it finishes. The wall should stay in place.
-4. Use **Algo** to switch algorithms. Turn **Instant** on and press **Start** to display the result immediately. To check a failed search, paint walls on the four cells next to the destination and rerun. The status should say **No valid path**.
+4. Use **Algo** to switch algorithms. To check a failed search, paint walls on the four cells next to the destination and rerun. Wait for the trace to finish. **No path found** should appear in the center of the grid. With **Instant** on, the finished result appears immediately. Erase a wall to dismiss the notice, then restart.
 
 **Space** starts, pauses, or resumes. **N** steps through an active trace, **R** restarts, and **C** clears the trace. The playback test suite can run without opening the window.
 

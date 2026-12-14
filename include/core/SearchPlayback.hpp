@@ -19,6 +19,7 @@ public:
     void advance(double seconds, double eventsPerSecond);
 
     PlaybackState state() const { return state_; }
+    bool hasNoPath() const;
     std::optional<Position> extracted() const { return extracted_; }
     CellOverlay overlayAt(Position position) const;
     const SearchResult* completedResult() const;

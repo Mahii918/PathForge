@@ -135,6 +135,22 @@ void drawGrid(const Grid& grid, const SearchPlayback& playback, GridLayout layou
             }
         }
     }
+
+    if (playback.hasNoPath()) {
+        constexpr const char* label = "No path found";
+        constexpr int fontSize = 28;
+        const int textWidth = MeasureText(label, fontSize);
+        const float width = static_cast<float>(textWidth + 64);
+        constexpr float height = 70;
+        const Rectangle notice{bounds.x + (bounds.width - width) / 2,
+                               bounds.y + (bounds.height - height) / 2,
+                               width, height};
+        constexpr Color alertText{255, 180, 188, 255};
+        DrawRectangleRounded(notice, 0.32F, 12, Color{56, 28, 41, 248});
+        DrawRectangleRoundedLinesEx(notice, 0.32F, 12, 1, alertText);
+        DrawText(label, static_cast<int>(notice.x) + 32,
+                 static_cast<int>(notice.y + (height - fontSize) / 2), fontSize, alertText);
+    }
 }
 
 void drawLegend(int y)
@@ -250,7 +266,7 @@ void GridEditor::frame()
         if (const auto* result = playback_.completedResult()) {
             status = result->found ? "Path found  |  " + std::to_string(result->pathLength()) +
                                          " moves  |  Cost " + std::to_string(result->totalCost)
-                                   : "No valid path";
+                                   : "Edit the walls or move an endpoint, then restart.";
         } else if (playback_.state() == PlaybackState::Playing) {
             status = "Playing search";
         } else if (playback_.state() == PlaybackState::Paused) {

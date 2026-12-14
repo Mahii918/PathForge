@@ -34,6 +34,7 @@ void testOrderedPlayback()
     SearchPlayback playback;
     playback.load(result, grid);
     require(playback.state() == PlaybackState::Playing, "Run starts playing");
+    require(!playback.hasNoPath(), "A reachable search has no failure notice");
     require(!playback.completedResult(), "Result waits for playback");
     playback.advance(0.25, 2);
     require(playback.overlayAt(grid.start()) == CellOverlay::None, "Accumulate fractional events");
@@ -78,17 +79,28 @@ void testClearReloadAndInstant()
     require(!disconnected.found && disconnected.events.size() == 3,
             "Unreachable searches retain frontier, extraction, and explored events");
     playback.load(disconnected, grid);
-    playback.finish();
-    require(playback.completedResult() && !playback.completedResult()->found &&
+    require(playback.state() == PlaybackState::Playing && !playback.hasNoPath(),
+            "Playback starts without a failure notice");
+    playback.step();
+    playback.step();
+    require(playback.state() == PlaybackState::Paused && !playback.hasNoPath(),
+            "Pausing before the last event keeps the failure notice hidden");
+    playback.step();
+    require(playback.hasNoPath() && playback.completedResult() && !playback.completedResult()->found &&
             playback.overlayAt({0, 1}) == CellOverlay::None &&
-            playback.overlayAt(grid.start()) == CellOverlay::Explored, "Instant unreachable trace");
+            playback.overlayAt(grid.start()) == CellOverlay::Explored, "The final event reveals failure");
     playback.clear();
+    require(!playback.hasNoPath(), "Clearing the trace dismisses the failure notice");
     require(grid.at({0, 1}).terrain == Terrain::Wall, "Clear preserves the wall");
+
+    playback.load(disconnected, grid);
+    playback.finish();
+    require(playback.hasNoPath(), "Finishing instantly also reveals failure");
 
     const Grid singleCell(1, 1);
     playback.load(algorithm.search(singleCell, {true}), singleCell);
     playback.finish();
-    require(playback.completedResult() && playback.completedResult()->found &&
+    require(!playback.hasNoPath() && playback.completedResult() && playback.completedResult()->found &&
             playback.overlayAt(singleCell.start()) == CellOverlay::Path,
             "New grid receives its own final overlay");
 
