@@ -12,9 +12,13 @@ int main()
 
     SetWindowMinSize(640, 520);
     SetTargetFPS(60);
+    SetExitKey(KEY_NULL);
     {
         pathforge::GridEditor editor;
         while (!WindowShouldClose()) {
+            if (IsKeyPressed(KEY_ESCAPE) && !editor.mapSetupOpen()) {
+                break;
+            }
             BeginDrawing();
             editor.frame();
             EndDrawing();

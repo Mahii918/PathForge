@@ -1,4 +1,5 @@
 #include "ui/GridEditor.hpp"
+#include "core/MapGenerator.hpp"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -10,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <string>
@@ -33,6 +35,24 @@ constexpr Color frontier{121, 182, 247, 255};
 constexpr Color explored{33, 122, 132, 255};
 constexpr Color extracted{198, 235, 255, 255};
 constexpr Color path{250, 207, 94, 255};
+constexpr Color terrainThree{199, 122, 75, 255};
+constexpr Color terrainFive{162, 91, 55, 255};
+constexpr Color terrainTen{121, 63, 44, 255};
+
+Color terrainColor(int cost)
+{
+    if (cost >= 10) {
+        return terrainTen;
+    }
+    return cost >= 5 ? terrainFive : terrainThree;
+}
+
+bool readMapNumber(const std::string& text, std::uint32_t& value)
+{
+    const char* end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    return result.ec == std::errc{} && result.ptr == end;
+}
 
 Font loadUiFont()
 {
@@ -75,11 +95,12 @@ struct ToolButton {
     int key;
 };
 
-constexpr std::array<ToolButton, 4> buttons{{
+constexpr std::array<ToolButton, 5> buttons{{
     {"Wall", "Click or drag to add walls.", wall, KEY_ONE},
     {"Erase", "Click or drag over walls to remove them.", muted, KEY_TWO},
     {"Start", "Click an empty square to move the start.", start, KEY_THREE},
     {"Goal", "Click an empty square to move the goal.", destination, KEY_FOUR},
+    {"Terrain", "Choose a cost, then paint it on open squares.", terrainThree, KEY_FIVE},
 }};
 
 struct WorkspaceLayout {
@@ -118,9 +139,9 @@ void drawDivider(float x, float y, float width)
 enum class ButtonStyle { Normal, Selected, Primary };
 
 bool controlButton(const Font& font, Rectangle area, const char* label, bool enabled = true,
-                   ButtonStyle style = ButtonStyle::Normal)
+                   ButtonStyle style = ButtonStyle::Normal, bool acceptInput = true)
 {
-    const bool hovered = enabled && CheckCollisionPointRec(GetMousePosition(), area);
+    const bool hovered = enabled && acceptInput && CheckCollisionPointRec(GetMousePosition(), area);
     Color fill = hovered ? empty : background;
     Color outline = border;
     Color text = enabled ? foreground : disabled;
@@ -233,14 +254,17 @@ void drawGrid(const Font& font, const Grid& grid, const SearchPlayback& playback
             const Position position{row, column};
             const bool isStart = position == grid.start();
             const bool isDestination = position == grid.destination();
-            const bool isWall = grid.at(position).terrain == Terrain::Wall;
-            Color color = isWall ? wall : empty;
+            const Cell& model = grid.at(position);
+            const bool isWall = model.terrain == Terrain::Wall;
+            const bool weighted = !isWall && model.movementCost != 1;
+            const auto overlay = playback.overlayAt(position);
+            Color color = isWall ? wall : (weighted ? terrainColor(model.movementCost) : empty);
             if (isStart) {
                 color = start;
             } else if (isDestination) {
                 color = destination;
             } else if (!isWall) {
-                switch (playback.overlayAt(position)) {
+                switch (overlay) {
                 case CellOverlay::None: break;
                 case CellOverlay::Frontier: color = frontier; break;
                 case CellOverlay::Explored: color = explored; break;
@@ -253,6 +277,17 @@ void drawGrid(const Font& font, const Grid& grid, const SearchPlayback& playback
             DrawRectangleRec(fill, color);
             if (isStart || isDestination) {
                 drawEndpoint(font, fill, isStart ? "S" : "D");
+            }
+            if (weighted) {
+                if (isStart || isDestination || overlay != CellOverlay::None) {
+                    const float marker = std::min(4.0F, fill.width / 3);
+                    DrawRectangleRec({fill.x + fill.width - marker, fill.y, marker, marker}, terrainThree);
+                } else if (layout.cellSize >= 14) {
+                    const char* cost = TextFormat("%d", model.movementCost);
+                    constexpr int fontSize = 12;
+                    drawText(font, cost, fill.x + (fill.width - textWidth(font, cost, fontSize)) / 2,
+                             fill.y + (fill.height - fontSize) / 2, fontSize, foreground);
+                }
             }
             if (current == position) {
                 DrawRectangleLinesEx(fill, layout.cellSize >= 8 ? 2.0F : 1.0F, extracted);
@@ -307,17 +342,17 @@ void drawLegend(const Font& font, Rectangle board)
         Color color;
         bool outline = false;
     };
-    constexpr std::array<LegendItem, 8> items{{
-        {"Empty", empty}, {"Wall", wall}, {"Start", start}, {"Goal", destination},
+    constexpr std::array<LegendItem, 9> items{{
+        {"Empty", empty}, {"Wall", wall}, {"Start", start}, {"Goal", destination}, {"Cost", terrainThree},
         {"Queued", frontier}, {"Current", extracted, true}, {"Visited", explored}, {"Path", path},
     }};
-    const std::size_t columns = board.width >= 620 ? 8 : 4;
+    const std::size_t columns = board.width >= 620 ? items.size() : 5;
     const int fontSize = board.width < 310 ? 15 : 17;
-    const float top = board.y + board.height - (columns == 8 ? 27 : 45);
+    const float top = board.y + board.height - (columns == items.size() ? 27 : 45);
     for (std::size_t first = 0; first < items.size(); first += columns) {
         const float y = top + static_cast<float>(first / columns) * 21;
         float x = board.x + 12;
-        for (std::size_t index = first; index < first + columns; ++index) {
+        for (std::size_t index = first; index < std::min(first + columns, items.size()); ++index) {
             const auto& item = items[index];
             const Rectangle swatch{x, y + 5, 9, 9};
             if (item.outline) {
@@ -349,14 +384,17 @@ void GridEditor::frame()
     const int width = GetScreenWidth();
     const int height = GetScreenHeight();
     const WorkspaceLayout workspace = layoutWorkspace(width, height);
+    const bool setupWasOpen = mapSetupOpen_;
 
     ClearBackground(background);
     drawText(font_, "PathForge", 17, 9, 36, foreground);
     const float tabsRight = static_cast<float>(width) - 14;
     const bool singleClicked = controlButton(font_, {tabsRight - 210, 12, 101, 30}, "Single view",
-                                             true, comparing_ ? ButtonStyle::Normal : ButtonStyle::Selected);
+                                             true, comparing_ ? ButtonStyle::Normal : ButtonStyle::Selected,
+                                             !mapSetupOpen_);
     const bool compareClicked = controlButton(font_, {tabsRight - 101, 12, 101, 30}, "Compare",
-                                              true, comparing_ ? ButtonStyle::Selected : ButtonStyle::Normal);
+                                              true, comparing_ ? ButtonStyle::Selected : ButtonStyle::Normal,
+                                              !mapSetupOpen_);
     if ((singleClicked && comparing_) || (compareClicked && !comparing_)) {
         comparing_ = compareClicked;
         clearTraces();
@@ -388,11 +426,15 @@ void GridEditor::frame()
     drawPanel(workspace.board, canvas);
     drawPanel(workspace.search, panel);
     editingControls(workspace.editing);
-    editGrid(hovered);
+    if (!mapSetupOpen_) {
+        editGrid(hovered);
+    }
     playbackControls(workspace.search);
-    const double elapsed = GetFrameTime();
-    for (auto& playback : playbacks_) {
-        playback.advance(elapsed, speed_);
+    if (!mapSetupOpen_) {
+        const double elapsed = GetFrameTime();
+        for (auto& playback : playbacks_) {
+            playback.advance(elapsed, speed_);
+        }
     }
 
     if (comparing_) {
@@ -432,6 +474,9 @@ void GridEditor::frame()
     constexpr const char* exitLabel = "Esc to close";
     drawText(font_, exitLabel, static_cast<float>(width) - 17 - textWidth(font_, exitLabel, 16),
              statusY, 16, muted);
+    if (mapSetupOpen_) {
+        drawMapSetup(width, height, setupWasOpen);
+    }
 }
 
 void GridEditor::editingControls(Rectangle area)
@@ -439,14 +484,14 @@ void GridEditor::editingControls(Rectangle area)
     const float x = area.x + 10;
     const float innerWidth = area.width - 20;
     const Vector2 mouse = GetMousePosition();
-    const bool leftPressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    const bool leftPressed = !mapSetupOpen_ && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     drawText(font_, "Map tools", x + 2, area.y + 9, 22, foreground);
     for (std::size_t index = 0; index < buttons.size(); ++index) {
         const auto& button = buttons[index];
         const auto tool = static_cast<Tool>(index);
         const Rectangle row{x, area.y + 45 + static_cast<float>(index) * 43, innerWidth, 37};
-        const bool over = CheckCollisionPointRec(mouse, row);
-        if ((over && leftPressed) || IsKeyPressed(button.key)) {
+        const bool over = !mapSetupOpen_ && CheckCollisionPointRec(mouse, row);
+        if ((over && leftPressed) || (!mapSetupOpen_ && IsKeyPressed(button.key))) {
             tool_ = tool;
             leftStroke_ = false;
             previousCell_.reset();
@@ -466,8 +511,35 @@ void GridEditor::editingControls(Rectangle area)
         drawText(font_, key, shortcut.x + (shortcut.width - textWidth(font_, key, 15)) / 2,
                  shortcut.y, 15, muted);
     }
-    drawDivider(x + 2, area.y + 225, innerWidth - 4);
-    drawText(font_, "Right-drag to erase", x + 2, area.y + 237, 15, muted);
+    if (tool_ == Tool::Terrain) {
+        constexpr std::array<int, 3> costs{3, 5, 10};
+        constexpr float gap = 5;
+        const float width = (innerWidth - 2 * gap) / 3;
+        for (std::size_t index = 0; index < costs.size(); ++index) {
+            const int cost = costs[index];
+            const Rectangle option{x + static_cast<float>(index) * (width + gap),
+                                   area.y + 260, width, 31};
+            if (controlButton(font_, option, TextFormat("%d", cost), true,
+                              terrainCost_ == cost ? ButtonStyle::Selected : ButtonStyle::Normal,
+                              !mapSetupOpen_)) {
+                terrainCost_ = cost;
+                previousCell_.reset();
+            }
+        }
+    }
+    drawDivider(x + 2, area.y + 304, innerWidth - 4);
+    drawText(font_, "Right-drag to erase", x + 2, area.y + 315, 15, muted);
+    if (controlButton(font_, {x, area.y + 344, innerWidth, 35}, "Map setup", true,
+                      ButtonStyle::Normal, !mapSetupOpen_)) {
+        mapFields_[0] = std::to_string(grid_.rows());
+        mapFields_[1] = std::to_string(grid_.columns());
+        mapSetupOpen_ = true;
+        mapFieldFocus_ = -1;
+        draggingDensity_ = false;
+        mapSetupError_ = nullptr;
+        leftStroke_ = false;
+        previousCell_.reset();
+    }
 }
 
 void GridEditor::editGrid(std::optional<Position> hovered)
@@ -481,7 +553,7 @@ void GridEditor::editGrid(std::optional<Position> hovered)
     }
     if (leftPressed) {
         leftStroke_ = hovered.has_value() && !eraseWithRight &&
-                      (tool_ == Tool::Wall || tool_ == Tool::Erase);
+                      (tool_ == Tool::Wall || tool_ == Tool::Erase || tool_ == Tool::Terrain);
         if (hovered && !eraseWithRight && !leftStroke_) {
             const bool movingStart = tool_ == Tool::Start;
             const Position before = movingStart ? grid_.start() : grid_.destination();
@@ -494,36 +566,40 @@ void GridEditor::editGrid(std::optional<Position> hovered)
     }
 
     if (hovered && (eraseWithRight || leftStroke_)) {
-        const Terrain terrain = eraseWithRight || tool_ == Tool::Erase ? Terrain::Empty : Terrain::Wall;
-        const Position from = previousTerrain_ == terrain ? previousCell_.value_or(*hovered) : *hovered;
-        if (paintLine(from, *hovered, terrain)) {
+        const Tool brush = eraseWithRight ? Tool::Erase : tool_;
+        const Position from = previousBrush_ == brush ? previousCell_.value_or(*hovered) : *hovered;
+        if (paintLine(from, *hovered, brush)) {
             clearTraces();
         }
         previousCell_ = hovered;
-        previousTerrain_ = terrain;
+        previousBrush_ = brush;
         message_ = nullptr;
     } else {
         previousCell_.reset();
-        previousTerrain_.reset();
+        previousBrush_.reset();
     }
 }
 
 void GridEditor::playbackControls(Rectangle area)
 {
     const Vector2 mouse = GetMousePosition();
-    const bool clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    const bool clicked = !mapSetupOpen_ && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
     const float x = area.x + 12;
     const float y = comparing_ ? area.y - 92 : area.y;
     const float width = area.width - 24;
     constexpr float gap = 7;
     const float half = (width - gap) / 2;
     const float second = x + half + gap;
+    const auto button = [this](Rectangle bounds, const char* label, bool enabled = true,
+                               ButtonStyle style = ButtonStyle::Normal) {
+        return controlButton(font_, bounds, label, enabled, style, !mapSetupOpen_);
+    };
     if (!comparing_) {
         drawText(font_, "Algorithm", x, y + 9, 22, foreground);
-        const bool aStarClicked = controlButton(font_, {x, y + 45, half, 32}, "A*", true,
-                                                useAStar_ ? ButtonStyle::Selected : ButtonStyle::Normal);
-        const bool dijkstraClicked = controlButton(font_, {second, y + 45, half, 32}, "Dijkstra", true,
-                                                   useAStar_ ? ButtonStyle::Normal : ButtonStyle::Selected);
+        const bool aStarClicked = button({x, y + 45, half, 32}, "A*", true,
+                                         useAStar_ ? ButtonStyle::Selected : ButtonStyle::Normal);
+        const bool dijkstraClicked = button({second, y + 45, half, 32}, "Dijkstra", true,
+                                            useAStar_ ? ButtonStyle::Normal : ButtonStyle::Selected);
         if ((aStarClicked && !useAStar_) || (dijkstraClicked && useAStar_)) {
             useAStar_ = aStarClicked;
             clearTraces();
@@ -537,15 +613,14 @@ void GridEditor::playbackControls(Rectangle area)
     const auto state = playbackState();
     const bool active = state == PlaybackState::Playing || state == PlaybackState::Paused;
     const bool paused = state == PlaybackState::Paused;
-    const bool startClicked = controlButton(font_, {x, y + 135, width, 36},
-                                           comparing_ ? "Run both" : "Start search", !active,
-                                           ButtonStyle::Primary);
-    const bool pauseClicked = controlButton(font_, {x, y + 179, half, 32}, paused ? "Resume" : "Pause", active);
-    const bool stepClicked = controlButton(font_, {second, y + 179, half, 32}, "Step", active);
-    const bool restartClicked = controlButton(font_, {x, y + 219, half, 32}, "Restart");
-    const bool stopClicked = controlButton(font_, {second, y + 219, half, 32},
-                                           state == PlaybackState::Finished ? "Clear" : "Stop",
-                                           state != PlaybackState::Idle);
+    const bool startClicked = button({x, y + 135, width, 36}, comparing_ ? "Run both" : "Start search",
+                                     !active, ButtonStyle::Primary);
+    const bool pauseClicked = button({x, y + 179, half, 32}, paused ? "Resume" : "Pause", active);
+    const bool stepClicked = button({second, y + 179, half, 32}, "Step", active);
+    const bool restartClicked = button({x, y + 219, half, 32}, "Restart");
+    const bool stopClicked = button({second, y + 219, half, 32},
+                                    state == PlaybackState::Finished ? "Clear" : "Stop",
+                                    state != PlaybackState::Idle);
 
     drawDivider(x, y + 266, width);
     const Rectangle track{x + 6, y + 310, width - 12, 4};
@@ -555,7 +630,7 @@ void GridEditor::playbackControls(Rectangle area)
     if (clicked && CheckCollisionPointRec(mouse, sliderHit)) {
         draggingSpeed_ = true;
     }
-    if (draggingSpeed_) {
+    if (draggingSpeed_ && !mapSetupOpen_) {
         const float fraction = std::clamp((mouse.x - track.x) / track.width, 0.0F, 1.0F);
         speed_ = slowest + fraction * (fastest - slowest);
         draggingSpeed_ = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
@@ -568,9 +643,12 @@ void GridEditor::playbackControls(Rectangle area)
     DrawRectangleRounded({track.x, track.y, fillWidth, track.height}, 1, 8, accent);
     DrawCircleV({track.x + fillWidth, track.y + track.height / 2}, 6, accent);
 
-    const bool instantClicked = controlButton(font_, {x, y + 338, width, 32},
-                                              instant_ ? "Instant result: On" : "Instant result: Off",
-                                              true, instant_ ? ButtonStyle::Selected : ButtonStyle::Normal);
+    const bool instantClicked = button({x, y + 338, width, 32},
+                                       instant_ ? "Instant result: On" : "Instant result: Off",
+                                       true, instant_ ? ButtonStyle::Selected : ButtonStyle::Normal);
+    if (mapSetupOpen_) {
+        return;
+    }
     if (instantClicked) {
         instant_ = !instant_;
         if (instant_) {
@@ -594,6 +672,158 @@ void GridEditor::playbackControls(Rectangle area)
             playback.step();
         }
     }
+}
+
+void GridEditor::drawMapSetup(int width, int height, bool acceptInput)
+{
+    DrawRectangle(0, 0, width, height, Color{5, 9, 14, 175});
+    constexpr float dialogWidth = 468;
+    constexpr float dialogHeight = 382;
+    const Rectangle area{(static_cast<float>(width) - dialogWidth) / 2,
+                         (static_cast<float>(height) - dialogHeight) / 2, dialogWidth, dialogHeight};
+    drawPanel(area, panel);
+    const float x = area.x + 18;
+    const float y = area.y;
+    const float innerWidth = area.width - 36;
+    constexpr float gap = 8;
+    const float columnWidth = (innerWidth - 2 * gap) / 3;
+    const Vector2 mouse = GetMousePosition();
+    const bool clicked = acceptInput && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+
+    drawText(font_, "Map setup", x, y + 14, 25, foreground);
+    constexpr std::array<const char*, 3> kinds{"Empty", "Random walls", "Maze"};
+    for (std::size_t index = 0; index < kinds.size(); ++index) {
+        const auto kind = static_cast<MapKind>(index);
+        const Rectangle option{x + static_cast<float>(index) * (columnWidth + gap),
+                               y + 58, columnWidth, 36};
+        if (controlButton(font_, option, kinds[index], true,
+                          mapKind_ == kind ? ButtonStyle::Selected : ButtonStyle::Normal,
+                          acceptInput)) {
+            mapKind_ = kind;
+            mapFieldFocus_ = -1;
+            mapSetupError_ = nullptr;
+        }
+    }
+
+    const int fieldCount = mapKind_ == MapKind::Empty ? 2 : 3;
+    constexpr std::array<const char*, 3> labels{"Rows", "Columns", "Seed"};
+    for (int index = 0; index < fieldCount; ++index) {
+        const float fieldX = x + static_cast<float>(index) * (columnWidth + gap);
+        const Rectangle input{fieldX, y + 137, columnWidth, 36};
+        if (clicked && CheckCollisionPointRec(mouse, input)) {
+            mapFieldFocus_ = index;
+            replaceMapField_ = true;
+        }
+        const bool focused = mapFieldFocus_ == index;
+        drawText(font_, labels[static_cast<std::size_t>(index)], fieldX, y + 110, 17, foreground);
+        DrawRectangleRounded(input, 0.2F, 8, focused && replaceMapField_ ? empty : background);
+        DrawRectangleRoundedLinesEx(input, 0.2F, 8, 1, focused ? accent : border);
+        drawText(font_, mapFields_[static_cast<std::size_t>(index)].c_str(),
+                 fieldX + 10, input.y + 8, 18, foreground);
+    }
+
+    if (acceptInput && IsKeyPressed(KEY_TAB)) {
+        mapFieldFocus_ = (mapFieldFocus_ + 1) % fieldCount;
+        replaceMapField_ = true;
+    }
+    if (acceptInput && mapFieldFocus_ >= 0) {
+        auto& field = mapFields_[static_cast<std::size_t>(mapFieldFocus_)];
+        if (IsKeyPressed(KEY_BACKSPACE)) {
+            if (replaceMapField_) {
+                field.clear();
+            } else if (!field.empty()) {
+                field.pop_back();
+            }
+            replaceMapField_ = false;
+            mapSetupError_ = nullptr;
+        }
+        for (int character = GetCharPressed(); character > 0; character = GetCharPressed()) {
+            if (character < '0' || character > '9') {
+                continue;
+            }
+            if (replaceMapField_) {
+                field.clear();
+                replaceMapField_ = false;
+            }
+            if (field.size() < (mapFieldFocus_ == 2 ? 10U : 2U)) {
+                field.push_back(static_cast<char>(character));
+                mapSetupError_ = nullptr;
+            }
+        }
+    }
+
+    if (mapKind_ == MapKind::RandomWalls) {
+        drawText(font_, "Wall density", x, y + 195, 18, foreground);
+        const Rectangle track{x + 6, y + 233, innerWidth - 12, 5};
+        const Rectangle hit{x, y + 223, innerWidth, 26};
+        if (clicked && CheckCollisionPointRec(mouse, hit)) {
+            draggingDensity_ = true;
+            mapFieldFocus_ = -1;
+        }
+        if (draggingDensity_) {
+            const float fraction = std::clamp((mouse.x - track.x) / track.width, 0.0F, 1.0F);
+            wallDensity_ = static_cast<int>(std::round(fraction * 100));
+            draggingDensity_ = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+        }
+        const char* percent = TextFormat("%d%%", wallDensity_);
+        drawText(font_, percent, x + innerWidth - textWidth(font_, percent, 17), y + 196, 17, foreground);
+        const float fill = track.width * static_cast<float>(wallDensity_) / 100;
+        DrawRectangleRec(track, border);
+        DrawRectangleRec({track.x, track.y, fill, track.height}, accent);
+        DrawCircleV({track.x + fill, track.y + track.height / 2}, 6, accent);
+    }
+
+    const char* hint = mapKind_ == MapKind::Empty ? "Rows 8-60, columns 8-80."
+                                                : "Use the same settings and seed to recreate a map.";
+    drawText(font_, mapSetupError_ ? mapSetupError_ : hint, x, y + 278,
+             16, mapSetupError_ ? destination : muted);
+    const bool cancel = controlButton(font_, {x + innerWidth - 220, y + 326, 98, 37}, "Cancel",
+                                      true, ButtonStyle::Normal, acceptInput);
+    const bool apply = controlButton(font_, {x + innerWidth - 114, y + 326, 114, 37}, "Replace map",
+                                     true, ButtonStyle::Primary, acceptInput);
+    if (cancel || (acceptInput && IsKeyPressed(KEY_ESCAPE))) {
+        mapSetupOpen_ = false;
+    } else if (apply || (acceptInput && IsKeyPressed(KEY_ENTER))) {
+        applyMapSetup();
+    }
+}
+
+void GridEditor::applyMapSetup()
+{
+    std::uint32_t rows = 0;
+    std::uint32_t columns = 0;
+    std::uint32_t seed = 0;
+    if (!readMapNumber(mapFields_[0], rows) || !readMapNumber(mapFields_[1], columns) ||
+        rows < 8 || rows > 60 || columns < 8 || columns > 80) {
+        mapSetupError_ = "Enter 8-60 rows and 8-80 columns.";
+        return;
+    }
+    if (mapKind_ != MapKind::Empty && !readMapNumber(mapFields_[2], seed)) {
+        mapSetupError_ = "Enter a whole-number seed from 0 to 4294967295.";
+        return;
+    }
+
+    const int rowCount = static_cast<int>(rows);
+    const int columnCount = static_cast<int>(columns);
+    switch (mapKind_) {
+    case MapKind::Empty:
+        grid_ = Grid(rowCount, columnCount);
+        message_ = "Empty map ready.";
+        break;
+    case MapKind::RandomWalls:
+        grid_ = generateRandomWalls(rowCount, columnCount, wallDensity_, seed);
+        message_ = AStar{}.search(grid_).found ? "Random map ready."
+                                               : "This map has no route. Erase walls or change the seed.";
+        break;
+    case MapKind::Maze:
+        grid_ = generateMaze(rowCount, columnCount, seed);
+        message_ = "Maze ready.";
+        break;
+    }
+    clearTraces();
+    previousCell_.reset();
+    previousBrush_.reset();
+    mapSetupOpen_ = false;
 }
 
 PlaybackState GridEditor::playbackState() const
@@ -630,7 +860,7 @@ void GridEditor::startSearch()
     message_ = nullptr;
 }
 
-bool GridEditor::paintLine(Position from, Position to, Terrain terrain)
+bool GridEditor::paintLine(Position from, Position to, Tool brush)
 {
     // Fill the cells between mouse samples with Bresenham's line algorithm.
     const int columnDistance = std::abs(to.column - from.column);
@@ -641,8 +871,15 @@ bool GridEditor::paintLine(Position from, Position to, Terrain terrain)
     bool changed = false;
     for (;;) {
         const Cell& cell = grid_.at(from);
-        if ((cell.terrain != terrain || cell.movementCost != 1) && grid_.setTerrain(from, terrain)) {
-            changed = true;
+        if (brush == Tool::Terrain) {
+            if (cell.movementCost != terrainCost_ && grid_.setMovementCost(from, terrainCost_)) {
+                changed = true;
+            }
+        } else {
+            const Terrain terrain = brush == Tool::Wall ? Terrain::Wall : Terrain::Empty;
+            if ((cell.terrain != terrain || cell.movementCost != 1) && grid_.setTerrain(from, terrain)) {
+                changed = true;
+            }
         }
         if (from == to) {
             return changed;

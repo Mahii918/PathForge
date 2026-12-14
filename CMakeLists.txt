@@ -24,7 +24,7 @@ function(pathforge_configure_target target)
     endif()
 endfunction()
 
-add_library(pathforge_grid STATIC src/core/Grid.cpp)
+add_library(pathforge_grid STATIC src/core/Grid.cpp src/core/MapGenerator.cpp)
 target_include_directories(pathforge_grid PUBLIC include)
 pathforge_configure_target(pathforge_grid)
 
@@ -52,4 +52,9 @@ if(BUILD_TESTING)
     target_link_libraries(pathforge_playback_tests PRIVATE pathforge_search)
     pathforge_configure_target(pathforge_playback_tests)
     add_test(NAME SearchPlaybackTests COMMAND pathforge_playback_tests)
+
+    add_executable(pathforge_map_tests tests/MapGeneratorTests.cpp)
+    target_link_libraries(pathforge_map_tests PRIVATE pathforge_search)
+    pathforge_configure_target(pathforge_map_tests)
+    add_test(NAME MapGeneratorTests COMMAND pathforge_map_tests)
 endif()

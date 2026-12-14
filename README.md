@@ -6,6 +6,12 @@ The resizable Raylib window has an interactive 30 × 40 grid for painting walls,
 
 **Map tools** are on the left. The grid and its color legend are in the middle. **Algorithm** and **Playback** are on the right. The strip along the bottom shows editing hints and search results.
 
+## Terrain and map setup
+
+- Select **Terrain** or press **5**, choose **3**, **5**, or **10**, and paint open squares. That number is the cost of entering the square. Unpainted squares cost 1. **Erase** or right-drag restores the normal cost.
+- Open **Map setup** to replace the grid. Choose **Empty** for a clean map, **Random walls** to set a wall density, or **Maze** for a maze with a route from start to goal. Rows can range from 8 to 60 and columns from 8 to 80.
+- For random walls and mazes, enter a seed to replay the same setup later. Use the same map type, dimensions, seed, and density setting. Random walls can block all routes, and the status strip tells you when that happens.
+
 ## Compare Dijkstra and A*
 
 Select **Compare** at the top, then choose **Run both**. Dijkstra appears on the left and A* on the right. At narrow window sizes, Dijkstra appears above A*. Either grid can edit the shared map. Both traces use the same playback controls and speed. **Step** advances each unfinished trace by one event.
@@ -47,7 +53,8 @@ $files = @(
     'include/ui/GridEditor.hpp', 'src/ui/GridEditor.cpp', 'tests/GridTests.cpp',
     'include/algorithms/Pathfinder.hpp', 'src/algorithms/Pathfinder.cpp',
     'tests/PathfinderTests.cpp', 'include/core/SearchPlayback.hpp',
-    'src/core/SearchPlayback.cpp', 'tests/SearchPlaybackTests.cpp'
+    'src/core/SearchPlayback.cpp', 'tests/SearchPlaybackTests.cpp',
+    'include/core/MapGenerator.hpp', 'src/core/MapGenerator.cpp', 'tests/MapGeneratorTests.cpp'
 )
 New-Item -ItemType File -Path $files | Out-Null
 ```
@@ -105,4 +112,14 @@ Expect the suites to pass. The route suite checks that each path starts and ends
 
 ```powershell
 & 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C Debug -R SearchPlaybackTests --output-on-failure
+```
+
+## Verify Phase 5
+
+1. On a fresh map, choose **Terrain**, select **10**, and paint one square directly between the start and goal. Run a search. The gold route should take a short detour to avoid the expensive square. Erase that square and rerun to restore the direct route.
+2. Open **Map setup**, select **Maze**, enter **12** rows and **16** columns, and use seed **42**. Click **Replace map** and run a search. Recreate the maze with the same settings to check repeatability.
+3. Generate **Random walls** at 100% density. Check that both endpoints remain visible and the status says there is no route. Generate **Empty** to clear the terrain and return to a map you can edit.
+
+```powershell
+& 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C Debug -R MapGeneratorTests --output-on-failure
 ```

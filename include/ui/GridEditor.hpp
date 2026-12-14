@@ -6,6 +6,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 
 namespace pathforge {
 
@@ -18,14 +19,18 @@ public:
     GridEditor& operator=(const GridEditor&) = delete;
 
     void frame();
+    bool mapSetupOpen() const { return mapSetupOpen_; }
 
 private:
-    enum class Tool { Wall, Erase, Start, Destination };
+    enum class Tool { Wall, Erase, Start, Destination, Terrain };
+    enum class MapKind { Empty, RandomWalls, Maze };
 
     void editingControls(Rectangle panel);
     void editGrid(std::optional<Position> hovered);
-    bool paintLine(Position from, Position to, Terrain terrain);
+    bool paintLine(Position from, Position to, Tool brush);
     void playbackControls(Rectangle panel);
+    void drawMapSetup(int width, int height, bool acceptInput);
+    void applyMapSetup();
     PlaybackState playbackState() const;
     void clearTraces();
     void startSearch();
@@ -39,11 +44,20 @@ private:
     bool draggingSpeed_ = false;
     float speed_ = 90;
     Tool tool_ = Tool::Wall;
+    int terrainCost_ = 3;
     bool leftStroke_ = false;
     std::size_t hoveredPane_ = 0;
     std::optional<Position> previousCell_;
-    std::optional<Terrain> previousTerrain_;
+    std::optional<Tool> previousBrush_;
     const char* message_ = nullptr;
+    bool mapSetupOpen_ = false;
+    MapKind mapKind_ = MapKind::Empty;
+    std::array<std::string, 3> mapFields_{"30", "40", "42"};
+    int mapFieldFocus_ = -1;
+    bool replaceMapField_ = false;
+    bool draggingDensity_ = false;
+    int wallDensity_ = 25;
+    const char* mapSetupError_ = nullptr;
 };
 
 } // namespace pathforge
